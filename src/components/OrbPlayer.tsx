@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState } from "react";
+import { useRef, useEffect, useState, useCallback } from "react";
 import { Orb } from "./ui/orb";
 import { useAudioAnalyser } from "../hooks/useAudioAnalyser";
 import { getSceneAtTime, Scene, scenes } from "../lib/analyser";
@@ -11,9 +11,14 @@ export function OrbPlayer({
   onSceneChange: (scene: Scene) => void;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [scene, setScene] = useState(scenes[0]);
-  const { volume, init } = useAudioAnalyser(audioRef.current);
+  const { volume, init } = useAudioAnalyser(audioEl);
+
+  useEffect(() => {
+    setAudioEl(audioRef.current);
+  }, []);
 
   useEffect(() => {
     const audio = audioRef.current;
