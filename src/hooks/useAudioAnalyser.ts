@@ -6,7 +6,6 @@ export function useAudioAnalyser(audioElement: HTMLAudioElement | null) {
   const sourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const smoothedRef = useRef(0);
   const rafRef = useRef<number>(0);
-  const [volume, setVolume] = useState(0);
   const [ready, setReady] = useState(false);
 
   const init = useCallback(() => {
@@ -37,12 +36,13 @@ export function useAudioAnalyser(audioElement: HTMLAudioElement | null) {
       }
       const rms = Math.min(1, Math.sqrt(sum / buffer.length) * 3);
       smoothedRef.current = smoothedRef.current * 0.82 + rms * 0.18;
-      setVolume(smoothedRef.current);
       rafRef.current = requestAnimationFrame(tick);
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
   }, [ready]);
 
-  return { volume, init };
+  const getVolume = useCallback(() => smoothedRef.current, []);
+
+  return { getVolume, init };
 }

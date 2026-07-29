@@ -14,7 +14,7 @@ export function OrbPlayer({
   const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [scene, setScene] = useState(scenes[0]);
-  const { volume, init } = useAudioAnalyser(audioEl);
+  const { getVolume, init } = useAudioAnalyser(audioEl);
 
   useEffect(() => {
     setAudioEl(audioRef.current);
@@ -56,7 +56,7 @@ export function OrbPlayer({
       <div className="orb-container">
         <Orb
           volumeMode="manual"
-          manualOutput={volume}
+          getOutputVolume={getVolume}
           agentState="talking"
           colors={[scene.colours[0], scene.colours[1]]}
         />
