@@ -7,6 +7,7 @@ export function useAudioAnalyser(audioElement: HTMLAudioElement | null) {
   const smoothedRef = useRef(0);
   const rafRef = useRef<number>(0);
   const [volume, setVolume] = useState(0);
+  const [ready, setReady] = useState(false);
 
   const init = useCallback(() => {
     if (!audioElement || ctxRef.current) return;
@@ -19,10 +20,11 @@ export function useAudioAnalyser(audioElement: HTMLAudioElement | null) {
     ctxRef.current = ctx;
     analyserRef.current = analyser;
     sourceRef.current = source;
+    setReady(true);
   }, [audioElement]);
 
   useEffect(() => {
-    if (!analyserRef.current) return;
+    if (!ready || !analyserRef.current) return;
     const analyser = analyserRef.current;
     const buffer = new Uint8Array(analyser.fftSize);
 
@@ -40,7 +42,7 @@ export function useAudioAnalyser(audioElement: HTMLAudioElement | null) {
     };
     rafRef.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [analyserRef.current]);
+  }, [ready]);
 
   return { volume, init };
 }
