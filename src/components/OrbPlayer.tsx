@@ -56,6 +56,7 @@ export function OrbPlayer({
       <div className="orb-container">
         <Orb
           volumeMode="manual"
+          getInputVolume={getVolume}
           getOutputVolume={getVolume}
           agentState="talking"
           colors={[scene.colours[0], scene.colours[1]]}
