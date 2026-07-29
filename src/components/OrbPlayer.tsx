@@ -55,16 +55,14 @@ export function OrbPlayer({
   return (
     <>
       <audio ref={audioRef} src="/voiceover.mp3" preload="auto" />
-      <div className="orb-wrapper">
-        <div className="orb-container">
-          <Orb
-            volumeMode="manual"
-            getInputVolume={getVolume}
-            getOutputVolume={getVolume}
-            agentState="talking"
-            colors={[scene.colours[0], scene.colours[1]]}
-          />
-        </div>
+      <div className="orb-container">
+        <Orb
+          volumeMode="manual"
+          getInputVolume={getVolume}
+          getOutputVolume={getVolume}
+          agentState="talking"
+          colors={[scene.colours[0], scene.colours[1]]}
+        />
       </div>
       {!presentationMode && (
         <div className="controls-bar">
