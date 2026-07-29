@@ -1,5 +1,5 @@
 import { useRef, useEffect, useState } from "react";
-import { Orb } from "./Orb";
+import { Orb } from "./ui/orb";
 import { useAudioAnalyser } from "../hooks/useAudioAnalyser";
 import { getSceneAtTime, Scene, scenes } from "../lib/analyser";
 
@@ -53,7 +53,7 @@ export function OrbPlayer({
           volumeMode="manual"
           manualOutput={volume}
           agentState="talking"
-          colors={[scene.colours[0], scene.colours[1], "#000000"]}
+          colors={[scene.colours[0], scene.colours[1]]}
         />
       </div>
       {!presentationMode && (
