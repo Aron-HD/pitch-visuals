@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="luxury">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Adapter Architecture Plan</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.15.0/dist/mermaid.esm.min.mjs";
+    const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const paint = document.createElement("canvas").getContext("2d");
+    function toRgba(c){paint.clearRect(0,0,1,1);paint.fillStyle="#000";paint.fillStyle=c;paint.fillRect(0,0,1,1);return paint.getImageData(0,0,1,1).data}
+    function compositeRgba(f,b){const a1=f[3]/255,a2=b[3]/255,a=a1+a2*(1-a1);if(!a)return[0,0,0,0];return[(f[0]*a1+b[0]*a2*(1-a1))/a,(f[1]*a1+b[1]*a2*(1-a1))/a,(f[2]*a1+b[2]*a2*(1-a1))/a,a*255]}
+    function pageIsDark(){const r=toRgba(getComputedStyle(document.documentElement).backgroundColor);const b=document.body?toRgba(getComputedStyle(document.body).backgroundColor):[0,0,0,0];const[cr,cg,cb,ca]=compositeRgba(b,r);if(ca>0)return(0.2126*cr+0.7152*cg+0.0722*cb)/255<0.5;return darkQuery.matches}
+    const diagrams=[...document.querySelectorAll(".mermaid")].map(el=>({el,src:el.textContent}));
+    let applied,rendering=false,queued=false;
+    function queueRender(){queued=true;if(!rendering)render()}
+    async function render(){rendering=true;try{while(queued){queued=false;const theme=pageIsDark()?"dark":"default";if(theme===applied)continue;mermaid.initialize({startOnLoad:false,theme,securityLevel:"strict"});for(const{el,src}of diagrams){el.removeAttribute("data-processed");el.textContent=src}try{await mermaid.run({nodes:diagrams.map(d=>d.el)})}catch(e){console.error(e);return}applied=theme}}finally{rendering=false;if(queued)queueRender()}}
+    if(document.readyState==="complete")queueRender();else window.addEventListener("load",queueRender,{once:true});
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :where(.grid, .flex) > * { min-width: 0; }
+    :where(p, h1, h2, h3, h4, h5, h6, li, dd, .badge) { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body class="bg-base-100 text-base-content min-h-screen">
+  <main class="mx-auto max-w-5xl p-6 lg:p-10 space-y-10">
+
+    <!-- Header -->
+    <section>
+      <h1 class="text-3xl font-bold mb-2">Adapter Architecture</h1>
+      <p class="text-base-content/60 text-lg">Swappable adapters for LLM, STT, and TTS — plug in any provider</p>
+    </section>
+
+    <!-- Overview -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Design Principle</h2>
+      <p class="text-sm">Each AI capability (LLM, STT, TTS) is behind an interface. The app only talks to the interface. Swapping a provider means writing a new adapter class — zero changes to the rest of the app.</p>
+      <div class="bg-base-200 rounded-box p-4 overflow-x-auto">
+        <pre class="mermaid">
+flowchart LR
+    subgraph App ["Application Core"]
+        O["Orchestrator"]
+    end
+    subgraph STT ["ISpeechToText"]
+        S1["WhisperAdapter"]
+        S2["AzureSTTAdapter"]
+        S3["OpenAISTTAdapter"]
+    end
+    subgraph LLM ["ILanguageModel"]
+        L1["OllamaAdapter"]
+        L2["OpenAIAdapter"]
+        L3["OpenCodeAdapter"]
+    end
+    subgraph TTS ["ITextToSpeech"]
+        T1["OpenAITTSAdapter"]
+        T2["ElevenLabsAdapter"]
+        T3["KokoroAdapter"]
+        T4["PiperAdapter"]
+    end
+    O --> STT
+    O --> LLM
+    O --> TTS
+        </pre>
+      </div>
+    </section>
+
+    <!-- Interfaces -->
+    <section class="space-y-4">
+      <h2 class="text-xl font-semibold">Interface Definitions</h2>
+
+      <!-- ISpeechToText -->
+      <div class="card card-border bg-base-200">
+        <div class="card-body">
+          <div class="flex items-center gap-2">
+            <h3 class="card-title text-sm">ISpeechToText</h3>
+            <span class="badge badge-info badge-sm">STT</span>
+          </div>
+          <p class="text-xs text-base-content/60">Converts audio input to text. You already have this abstraction in voice-command.</p>
+          <div class="bg-base-300 rounded-box p-3 mt-2 overflow-x-auto">
+            <pre class="text-sm whitespace-pre-wrap"><code>interface ISpeechToText {
+  // Transcribe audio file to text
+  transcribe(
+    audio: ArrayBuffer | string,
+    options?: {
+      language?: string
+      prompt?: string
+    }
+  ): Promise&lt;string&gt;
+
+  // Stream transcription (for real-time)
+  transcribeStream?(
+    stream: ReadableStream&lt;Uint8Array&gt;
+  ): AsyncIterable&lt;TranscriptChunk&gt;
+}
+
+type TranscriptChunk = {
+  text: string
+  isFinal: boolean
+  confidence?: number
+}</code></pre>
+          </div>
+          <div class="mt-2">
+            <p class="text-xs font-semibold mb-1">Adapters</p>
+            <div class="flex gap-2 flex-wrap">
+              <span class="badge badge-outline badge-sm">WhisperCppAdapter (current)</span>
+              <span class="badge badge-outline badge-sm">OpenAIWhisperAdapter</span>
+              <span class="badge badge-outline badge-sm">AzureSpeechAdapter</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ILanguageModel -->
+      <div class="card card-border bg-base-200">
+        <div class="card-body">
+          <div class="flex items-center gap-2">
+            <h3 class="card-title text-sm">ILanguageModel</h3>
+            <span class="badge badge-warning badge-sm">LLM</span>
+          </div>
+          <p class="text-xs text-base-content/60">Generates text responses from prompts. Returns structured output with voice/visual split.</p>
+          <div class="bg-base-300 rounded-box p-3 mt-2 overflow-x-auto">
+            <pre class="text-sm whitespace-pre-wrap"><code>interface ILanguageModel {
+  // Single completion
+  complete(
+    messages: Message[],
+    options?: CompletionOptions
+  ): Promise&lt;LLMResponse&gt;
+
+  // Streaming completion
+  stream(
+    messages: Message[],
+    options?: CompletionOptions
+  ): AsyncIterable&lt;LLMChunk&gt;
+}
+
+type Message = {
+  role: 'system' | 'user' | 'assistant'
+  content: string
+}
+
+type LLMResponse = {
+  voice: string    // spoken by Orb
+  visual?: string  // shown in UI only
+}
+
+type LLMChunk = {
+  delta: string
+  channel: 'voice' | 'visual'
+  done: boolean
+}
+
+type CompletionOptions = {
+  model?: string
+  temperature?: number
+  maxTokens?: number
+}</code></pre>
+          </div>
+          <div class="mt-2">
+            <p class="text-xs font-semibold mb-1">Adapters</p>
+            <div class="flex gap-2 flex-wrap">
+              <span class="badge badge-outline badge-sm">OllamaAdapter (current)</span>
+              <span class="badge badge-outline badge-sm">OpenAIAdapter</span>
+              <span class="badge badge-outline badge-sm">OpenCodeAdapter</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ITextToSpeech -->
+      <div class="card card-border bg-base-200">
+        <div class="card-body">
+          <div class="flex items-center gap-2">
+            <h3 class="card-title text-sm">ITextToSpeech</h3>
+            <span class="badge badge-success badge-sm">TTS</span>
+          </div>
+          <p class="text-xs text-base-content/60">Converts text to audio stream. The audio feeds into Web Audio API for the Orb.</p>
+          <div class="bg-base-300 rounded-box p-3 mt-2 overflow-x-auto">
+            <pre class="text-sm whitespace-pre-wrap"><code>interface ITextToSpeech {
+  // Generate speech audio from text
+  synthesize(
+    text: string,
+    options?: TTSOptions
+  ): Promise&lt;ArrayBuffer&gt;
+
+  // Stream speech (lower latency)
+  synthesizeStream(
+    text: string,
+    options?: TTSOptions
+  ): ReadableStream&lt;Uint8Array&gt;
+
+  // List available voices
+  listVoices(): Promise&lt;Voice[]&gt;
+}
+
+type TTSOptions = {
+  voice?: string
+  speed?: number
+  format?: 'pcm' | 'mp3' | 'opus'
+}
+
+type Voice = {
+  id: string
+  name: string
+  preview_url?: string
+}</code></pre>
+          </div>
+          <div class="mt-2">
+            <p class="text-xs font-semibold mb-1">Adapters</p>
+            <div class="flex gap-2 flex-wrap">
+              <span class="badge badge-primary badge-outline badge-sm">OpenAITTSAdapter (recommended)</span>
+              <span class="badge badge-outline badge-sm">ElevenLabsTTSAdapter</span>
+              <span class="badge badge-outline badge-sm">KokoroAdapter</span>
+              <span class="badge badge-outline badge-sm">PiperAdapter</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Orchestrator -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Orchestrator Flow</h2>
+      <p class="text-sm text-base-content/60">The orchestrator wires adapters together. It doesn't know which providers are in use.</p>
+      <div class="bg-base-200 rounded-box p-4 overflow-x-auto">
+        <pre class="mermaid">
+sequenceDiagram
+    participant U as User
+    participant O as Orchestrator
+    participant STT as ISpeechToText
+    participant LLM as ILanguageModel
+    participant TTS as ITextToSpeech
+    participant Orb as Orb + Speaker
+
+    U->>O: Voice input (audio)
+    O->>STT: transcribe(audio)
+    STT-->>O: "add a task to refactor auth"
+    O->>LLM: stream(messages)
+    LLM-->>O: voice: "Done, added the task"
+    LLM-->>O: visual: "- [ ] Refactor auth module"
+    O->>TTS: synthesizeStream(voice)
+    TTS-->>O: audio stream
+    O->>Orb: play audio + feed analyser
+    O->>U: show visual in UI panel
+        </pre>
+      </div>
+    </section>
+
+    <!-- Config -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Configuration</h2>
+      <p class="text-sm text-base-content/60">Adapters are selected via config. Switch providers by changing one line.</p>
+      <div class="bg-base-300 rounded-box p-3 overflow-x-auto">
+        <pre class="text-sm whitespace-pre-wrap"><code>{
+  "stt": {
+    "provider": "whisper-cpp",
+    "model": "ggml-base.en.bin",
+    "language": "en"
+  },
+  "llm": {
+    "provider": "ollama",
+    "model": "llama3.2",
+    "baseUrl": "http://localhost:11434"
+  },
+  "tts": {
+    "provider": "openai",
+    "voice": "alloy",
+    "model": "tts-1",
+    "apiKey": "${OPENAI_API_KEY}"
+  }
+}</code></pre>
+      </div>
+      <div class="bg-base-300 rounded-box p-3 overflow-x-auto">
+        <p class="text-xs font-mono text-base-content/70 mb-1">Provider registry (factory pattern)</p>
+        <pre class="text-sm whitespace-pre-wrap"><code>const providers = {
+  stt: {
+    'whisper-cpp': () => new WhisperCppAdapter(config.stt),
+    'openai':      () => new OpenAISTTAdapter(config.stt),
+  },
+  llm: {
+    'ollama':   () => new OllamaAdapter(config.llm),
+    'openai':   () => new OpenAIAdapter(config.llm),
+    'opencode': () => new OpenCodeAdapter(config.llm),
+  },
+  tts: {
+    'openai':     () => new OpenAITTSAdapter(config.tts),
+    'elevenlabs': () => new ElevenLabsTTSAdapter(config.tts),
+    'kokoro':     () => new KokoroAdapter(config.tts),
+    'piper':      () => new PiperAdapter(config.tts),
+  },
+}
+
+function createAdapter(type, provider) {
+  return providers[type][provider]()
+}</code></pre>
+      </div>
+    </section>
+
+    <!-- File Structure -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Proposed File Structure</h2>
+      <div class="bg-base-300 rounded-box p-3 overflow-x-auto">
+        <pre class="text-sm whitespace-pre-wrap"><code>src/
+  adapters/
+    interfaces/
+      ISpeechToText.ts
+      ILanguageModel.ts
+      ITextToSpeech.ts
+    stt/
+      WhisperCppAdapter.ts
+      OpenAISTTAdapter.ts
+    llm/
+      OllamaAdapter.ts
+      OpenAIAdapter.ts
+      OpenCodeAdapter.ts
+    tts/
+      OpenAITTSAdapter.ts
+      ElevenLabsTTSAdapter.ts
+      KokoroAdapter.ts
+      PiperAdapter.ts
+    registry.ts          # factory + config
+  orchestrator/
+    Orchestrator.ts      # wires adapters together
+    AudioPipeline.ts     # TTS → AudioContext → Orb
+  components/
+    ui/orb.tsx           # ElevenLabs Orb (existing)
+    OrbPlayer.tsx        # drives Orb from audio pipeline
+    ResponsePanel.tsx    # shows visual output
+  config.json</code></pre>
+      </div>
+    </section>
+
+    <!-- OpenCode Adapter Detail -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">OpenCode LLM Adapter</h2>
+      <p class="text-sm text-base-content/60">The OpenCode adapter wraps your existing coding agent harness as an LLM provider. It handles the voice/visual split natively since OpenCode already produces structured outputs (code, diffs, explanations).</p>
+      <div class="bg-base-300 rounded-box p-3 overflow-x-auto">
+        <pre class="text-sm whitespace-pre-wrap"><code>class OpenCodeAdapter implements ILanguageModel {
+  async *stream(messages, options) {
+    // Send to OpenCode session
+    // Parse response into voice vs visual channels:
+    // - Text explanations → voice channel
+    // - Code blocks, diffs, file ops → visual channel
+    // - Questions → voice channel
+    for await (const chunk of openCodeStream) {
+      if (isCodeBlock(chunk) || isDiff(chunk)) {
+        yield { delta: chunk, channel: 'visual', done: false }
+      } else {
+        yield { delta: chunk, channel: 'voice', done: false }
+      }
+    }
+  }
+}</code></pre>
+      </div>
+    </section>
+
+    <!-- Implementation Priority -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Implementation Order</h2>
+      <ul class="steps steps-vertical">
+        <li class="step step-primary">Define interfaces (ISpeechToText, ILanguageModel, ITextToSpeech)</li>
+        <li class="step step-primary">Build AudioPipeline: TTS stream → AudioContext → AnalyserNode → Orb</li>
+        <li class="step step-primary">OpenAI TTS adapter (you already have the API key)</li>
+        <li class="step step-primary">Ollama LLM adapter with voice/visual split</li>
+        <li class="step step-primary">Wire orchestrator: STT → LLM → TTS → Orb</li>
+        <li class="step">WhisperCpp STT adapter (port existing .NET logic)</li>
+        <li class="step">OpenCode LLM adapter</li>
+        <li class="step">Additional TTS adapters (ElevenLabs, Kokoro)</li>
+        <li class="step">Config UI for switching providers</li>
+      </ul>
+    </section>
+
+  </main>
+</body>
+</html>

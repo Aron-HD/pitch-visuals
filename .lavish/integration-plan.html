@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="luxury">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice → Orb TTS Integration Plan</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/daisyui.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/daisyui@5.5.19/themes.css">
+  <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.2.4/dist/index.global.js"></script>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.15.0/dist/mermaid.esm.min.mjs";
+    const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const paint = document.createElement("canvas").getContext("2d");
+    function toRgba(color) {
+      paint.clearRect(0, 0, 1, 1);
+      paint.fillStyle = "#000";
+      paint.fillStyle = color;
+      paint.fillRect(0, 0, 1, 1);
+      return paint.getImageData(0, 0, 1, 1).data;
+    }
+    function compositeRgba(fg, bg) {
+      const a1 = fg[3]/255, a2 = bg[3]/255, a = a1 + a2*(1-a1);
+      if (!a) return [0,0,0,0];
+      return [(fg[0]*a1+bg[0]*a2*(1-a1))/a,(fg[1]*a1+bg[1]*a2*(1-a1))/a,(fg[2]*a1+bg[2]*a2*(1-a1))/a,a*255];
+    }
+    function pageIsDark() {
+      const r = toRgba(getComputedStyle(document.documentElement).backgroundColor);
+      const b = document.body ? toRgba(getComputedStyle(document.body).backgroundColor) : [0,0,0,0];
+      const [cr,cg,cb,ca] = compositeRgba(b, r);
+      if (ca > 0) return (0.2126*cr + 0.7152*cg + 0.0722*cb)/255 < 0.5;
+      return darkQuery.matches;
+    }
+    const diagrams = [...document.querySelectorAll(".mermaid")].map(el => ({ el, src: el.textContent }));
+    let applied, rendering = false, queued = false;
+    function queueRender() { queued = true; if (!rendering) render(); }
+    async function render() {
+      rendering = true;
+      try {
+        while (queued) {
+          queued = false;
+          const theme = pageIsDark() ? "dark" : "default";
+          if (theme === applied) continue;
+          mermaid.initialize({ startOnLoad: false, theme, securityLevel: "strict" });
+          for (const { el, src } of diagrams) { el.removeAttribute("data-processed"); el.textContent = src; }
+          try { await mermaid.run({ nodes: diagrams.map(d => d.el) }); } catch(e) { console.error(e); return; }
+          applied = theme;
+        }
+      } finally { rendering = false; if (queued) queueRender(); }
+    }
+    if (document.readyState === "complete") queueRender();
+    else window.addEventListener("load", queueRender, { once: true });
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    :where(.grid, .flex) > * { min-width: 0; }
+    :where(p, h1, h2, h3, h4, h5, h6, li, dd, .badge) { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body class="bg-base-100 text-base-content min-h-screen">
+  <main class="mx-auto max-w-5xl p-6 lg:p-10 space-y-10">
+
+    <!-- Header -->
+    <section>
+      <h1 class="text-3xl font-bold mb-2">Voice Command + ElevenLabs Orb Integration</h1>
+      <p class="text-base-content/60 text-lg">Plan: Make the Orb speak LLM responses back to the user</p>
+    </section>
+
+    <!-- Goal -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Goal</h2>
+      <p>When a user speaks a prompt via voice-command, the transcribed text goes to Ollama. The LLM response is converted to speech and played through the ElevenLabs Orb, which reacts to the audio in real time.</p>
+    </section>
+
+    <!-- Current vs Target -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Current State vs Target</h2>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="card card-border bg-base-200">
+          <div class="card-body">
+            <h3 class="card-title text-error">Current</h3>
+            <ul class="list-disc list-inside space-y-1 text-sm">
+              <li>Mic → Whisper STT → text prompt</li>
+              <li>Text → Ollama → text response</li>
+              <li>Response shown in UI text window</li>
+              <li>Orb plays a static MP3 file</li>
+              <li>No voice output</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card card-border bg-base-200">
+          <div class="card-body">
+            <h3 class="card-title text-success">Target</h3>
+            <ul class="list-disc list-inside space-y-1 text-sm">
+              <li>Mic → Whisper STT → text prompt</li>
+              <li>Text → Ollama → structured response</li>
+              <li>Voice part (summary, questions) → TTS → Orb speaks</li>
+              <li>Visual part (diffs, tables, code) → UI panel</li>
+              <li>Orb reacts to its own speech audio</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Architecture -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Architecture Flow</h2>
+      <div class="bg-base-200 rounded-box p-4 overflow-x-auto">
+        <pre class="mermaid">
+flowchart LR
+    A["Mic"] --> B["Whisper"]
+    B --> C["Prompt"]
+    C --> D["Ollama"]
+    D --> E{"Split"}
+    E -->|voice| F["TTS"]
+    E -->|visual| G["UI Panel"]
+    F --> H["AudioContext"]
+    H --> I["Orb"]
+    H --> J["Speaker"]
+        </pre>
+      </div>
+    </section>
+
+    <!-- Clarification -->
+    <section class="space-y-3">
+      <div role="alert" class="alert alert-info">
+        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" class="h-6 w-6 shrink-0 stroke-current"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+        <div>
+          <p class="font-semibold">Why not whisper.cpp for TTS?</p>
+          <p class="text-sm">Whisper is an <strong>STT-only</strong> model (Speech-to-Text). It converts audio → text. It cannot generate speech from text — it was never trained for that. TTS (Text-to-Speech) requires a completely different model architecture. Think of it like a translator who only reads Japanese into English — they can't write Japanese from English. You need a separate TTS engine for the reverse direction.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Response Splitting -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Response Splitting: Voice vs Visual</h2>
+      <p class="text-sm text-base-content/60">Not all LLM output should be spoken. The response needs to be split into what the Orb says aloud and what stays in the UI.</p>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div class="card card-border bg-base-200">
+          <div class="card-body">
+            <div class="flex items-center gap-2">
+              <h3 class="card-title text-sm">Spoken by Orb</h3>
+              <span class="badge badge-accent badge-sm">TTS</span>
+            </div>
+            <ul class="list-disc list-inside space-y-1 text-sm">
+              <li>Short summaries: "Done, I've added that task"</li>
+              <li>Confirmations: "Created the file"</li>
+              <li>Questions back: "Which branch?"</li>
+              <li>Errors: "I couldn't find that file"</li>
+              <li>Status: "Running the build now"</li>
+            </ul>
+          </div>
+        </div>
+        <div class="card card-border bg-base-200">
+          <div class="card-body">
+            <div class="flex items-center gap-2">
+              <h3 class="card-title text-sm">Shown in UI only</h3>
+              <span class="badge badge-neutral badge-sm">Visual</span>
+            </div>
+            <ul class="list-disc list-inside space-y-1 text-sm">
+              <li>Code diffs and patches</li>
+              <li>Table/structured data output</li>
+              <li>File contents and listings</li>
+              <li>Long explanations</li>
+              <li>Markdown with formatting</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-base-200 rounded-box p-4 space-y-3">
+        <h4 class="font-semibold text-sm">How to split the response</h4>
+        <div class="space-y-2">
+          <div class="card card-border bg-base-300">
+            <div class="card-body py-3">
+              <div class="flex items-center gap-2">
+                <span class="badge badge-primary badge-sm">A</span>
+                <p class="font-semibold text-sm">Structured output via system prompt</p>
+              </div>
+              <p class="text-xs text-base-content/60">Instruct the LLM to return JSON with separate <code>voice</code> and <code>visual</code> fields. Only the <code>voice</code> field goes to TTS.</p>
+              <pre class="text-xs bg-base-100 rounded p-2 mt-1 whitespace-pre-wrap"><code>{
+  "voice": "Done, added the task.",
+  "visual": "- [ ] Refactor auth module",
+  "question": "Should I also update the tests?"
+}</code></pre>
+            </div>
+          </div>
+          <div class="card card-border bg-base-300">
+            <div class="card-body py-3">
+              <div class="flex items-center gap-2">
+                <span class="badge badge-secondary badge-sm">B</span>
+                <p class="font-semibold text-sm">Post-process with heuristics</p>
+              </div>
+              <p class="text-xs text-base-content/60">Let the LLM respond normally. Strip code blocks, tables, and long sections. Send only short prose and questions to TTS.</p>
+            </div>
+          </div>
+          <div class="card card-border bg-base-300">
+            <div class="card-body py-3">
+              <div class="flex items-center gap-2">
+                <span class="badge badge-accent badge-sm">C</span>
+                <p class="font-semibold text-sm">Two-pass: summarise then speak</p>
+              </div>
+              <p class="text-xs text-base-content/60">First LLM call produces the full response (shown in UI). Second fast call: "Summarise this in one sentence for voice." That summary + any questions go to TTS.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TTS Options Comparison -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">TTS Engine Options</h2>
+
+      <div class="overflow-x-auto rounded-box border border-base-content/5 bg-base-100">
+        <table class="table table-zebra">
+          <thead>
+            <tr>
+              <th>Option</th>
+              <th>Quality</th>
+              <th>Latency</th>
+              <th>Cost</th>
+              <th>Streaming</th>
+              <th>Offline</th>
+              <th>Setup</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="font-semibold">ElevenLabs TTS API</td>
+              <td><span class="badge badge-success badge-sm">Excellent</span></td>
+              <td><span class="badge badge-success badge-sm">Low</span></td>
+              <td><span class="badge badge-warning badge-sm">Paid</span></td>
+              <td><span class="badge badge-success badge-sm">Yes</span></td>
+              <td><span class="badge badge-error badge-sm">No</span></td>
+              <td class="text-sm">API key, npm package</td>
+            </tr>
+            <tr>
+              <td class="font-semibold">Kokoro TTS (local)</td>
+              <td><span class="badge badge-success badge-sm">Very Good</span></td>
+              <td><span class="badge badge-warning badge-sm">Medium</span></td>
+              <td><span class="badge badge-success badge-sm">Free</span></td>
+              <td><span class="badge badge-success badge-sm">Yes</span></td>
+              <td><span class="badge badge-success badge-sm">Yes</span></td>
+              <td class="text-sm">Python server or ONNX runtime</td>
+            </tr>
+            <tr>
+              <td class="font-semibold">Piper TTS (local)</td>
+              <td><span class="badge badge-info badge-sm">Good</span></td>
+              <td><span class="badge badge-success badge-sm">Low</span></td>
+              <td><span class="badge badge-success badge-sm">Free</span></td>
+              <td><span class="badge badge-warning badge-sm">Chunked</span></td>
+              <td><span class="badge badge-success badge-sm">Yes</span></td>
+              <td class="text-sm">Binary + voice model download</td>
+            </tr>
+            <tr>
+              <td class="font-semibold">Browser Web Speech API</td>
+              <td><span class="badge badge-warning badge-sm">Basic</span></td>
+              <td><span class="badge badge-success badge-sm">Instant</span></td>
+              <td><span class="badge badge-success badge-sm">Free</span></td>
+              <td><span class="badge badge-error badge-sm">No</span></td>
+              <td><span class="badge badge-success badge-sm">Yes</span></td>
+              <td class="text-sm">Zero - built into browser</td>
+            </tr>
+            <tr class="bg-primary/10">
+              <td class="font-semibold">OpenAI TTS API</td>
+              <td><span class="badge badge-success badge-sm">Excellent</span></td>
+              <td><span class="badge badge-success badge-sm">Low</span></td>
+              <td><span class="badge badge-success badge-sm">Included</span></td>
+              <td><span class="badge badge-success badge-sm">Yes</span></td>
+              <td><span class="badge badge-error badge-sm">No</span></td>
+              <td class="text-sm">Already have access</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Option Details -->
+    <section class="space-y-4">
+      <h2 class="text-xl font-semibold">Option Details</h2>
+
+      <!-- ElevenLabs -->
+      <div class="card card-border bg-base-200">
+        <div class="card-body">
+          <div class="flex items-center gap-2">
+            <h3 class="card-title">1. ElevenLabs TTS API</h3>
+            <span class="badge badge-primary badge-sm">Recommended</span>
+          </div>
+          <p class="text-sm">Natural fit since you're already using their Orb component. Their streaming TTS API returns audio chunks you can pipe directly into Web Audio API. Supports voice cloning and many preset voices.</p>
+          <div class="bg-base-300 rounded-box p-3 mt-2 overflow-x-auto">
+            <p class="text-xs font-mono text-base-content/70 mb-1">Integration sketch</p>
+            <pre class="text-sm whitespace-pre-wrap break-all"><code>// Stream LLM text → ElevenLabs TTS → Orb
+const res = await fetch(
+  'https://api.elevenlabs.io/v1/text-to-speech/{id}/stream',
+  {
+    method: 'POST',
+    headers: { 'xi-api-key': KEY },
+    body: JSON.stringify({
+      text: chunk,
+      model_id: 'eleven_turbo_v2_5'
+    })
+  }
+);
+// Decode → AudioContext → AnalyserNode → Orb</code></pre>
+          </div>
+          <div class="mt-2 flex gap-2 flex-wrap">
+            <span class="badge badge-success badge-outline badge-sm">Best voice quality</span>
+            <span class="badge badge-success badge-outline badge-sm">Streaming support</span>
+            <span class="badge badge-success badge-outline badge-sm">Natural Orb integration</span>
+            <span class="badge badge-warning badge-outline badge-sm">Requires API key</span>
+            <span class="badge badge-warning badge-outline badge-sm">~$5/mo for starter</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kokoro -->
+      <div class="card card-border bg-primary/5 border-primary/30">
+        <div class="card-body">
+          <div class="flex items-center gap-2">
+            <h3 class="card-title">2. OpenAI TTS API</h3>
+            <span class="badge badge-primary badge-sm">You have this</span>
+          </div>
+          <p class="text-sm">Since you have ChatGPT Enterprise, you already have access to OpenAI's TTS API. It's the same API used by ChatGPT's voice mode. Excellent quality, supports streaming, and you're already paying for it. Uses the same API key as your other OpenAI services.</p>
+          <div class="bg-base-300 rounded-box p-3 mt-2 overflow-x-auto">
+            <p class="text-xs font-mono text-base-content/70 mb-1">Integration sketch</p>
+            <pre class="text-sm whitespace-pre-wrap"><code>// OpenAI TTS streaming
+const res = await fetch(
+  'https://api.openai.com/v1/audio/speech',
+  {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model: 'tts-1',
+      voice: 'alloy',
+      input: voiceText,
+      response_format: 'pcm'
+    })
+  }
+);
+// Stream PCM → AudioContext → Orb</code></pre>
+          </div>
+          <div class="mt-2 flex gap-2 flex-wrap">
+            <span class="badge badge-success badge-outline badge-sm">Already paying</span>
+            <span class="badge badge-success badge-outline badge-sm">Excellent quality</span>
+            <span class="badge badge-success badge-outline badge-sm">Streaming PCM</span>
+            <span class="badge badge-success badge-outline badge-sm">6 voice options</span>
+            <span class="badge badge-info badge-outline badge-sm">Same API key as Ollama alternative</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Kokoro -->
+      <div class="card card-border bg-base-200">
+        <div class="card-body">
+          <div class="flex items-center gap-2">
+            <h3 class="card-title">3. Kokoro TTS (Local)</h3>
+            <span class="badge badge-secondary badge-sm">Best Local Option</span>
+          </div>
+          <p class="text-sm">Open-source, high-quality TTS that runs locally alongside Ollama. Near-ElevenLabs quality for free. Can run as a local HTTP server with streaming output. Fits the offline-first philosophy of your voice-command project.</p>
+          <div class="bg-base-300 rounded-box p-3 mt-2 overflow-x-auto">
+            <p class="text-xs font-mono text-base-content/70 mb-1">Setup</p>
+            <pre class="text-sm whitespace-pre-wrap"><code># Run Kokoro as a local TTS server
+pip install kokoro-onnx
+# Or Docker: ghcr.io/hexgrad/kokoro
+# API: POST localhost:8880/v1/audio/speech</code></pre>
+          </div>
+          <div class="mt-2 flex gap-2 flex-wrap">
+            <span class="badge badge-success badge-outline badge-sm">Free & offline</span>
+            <span class="badge badge-success badge-outline badge-sm">High quality</span>
+            <span class="badge badge-success badge-outline badge-sm">OpenAI-compatible API</span>
+            <span class="badge badge-warning badge-outline badge-sm">Needs Python/ONNX</span>
+            <span class="badge badge-warning badge-outline badge-sm">Uses ~2GB RAM</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Piper -->
+      <div class="card card-border bg-base-200">
+        <div class="card-body">
+          <h3 class="card-title">4. Piper TTS (Local)</h3>
+          <p class="text-sm">Lightweight C++ TTS engine. Very fast, runs on CPU, minimal resource usage. Voice quality is decent but noticeably synthetic compared to Kokoro or ElevenLabs. Good if you want the lightest possible local option.</p>
+          <div class="mt-2 flex gap-2 flex-wrap">
+            <span class="badge badge-success badge-outline badge-sm">Fastest local</span>
+            <span class="badge badge-success badge-outline badge-sm">Minimal resources</span>
+            <span class="badge badge-warning badge-outline badge-sm">Lower quality</span>
+            <span class="badge badge-warning badge-outline badge-sm">No real streaming</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Browser -->
+      <div class="card card-border bg-base-200">
+        <div class="card-body">
+          <h3 class="card-title">5. Browser Web Speech API</h3>
+          <p class="text-sm">Zero setup, zero cost. Uses the OS speech synthesis voices. Main problem: no access to raw audio stream, so you can't feed it to the Orb's analyser. The Orb wouldn't react to the speech — it would just sit idle while the browser speaks.</p>
+          <div class="mt-2 flex gap-2 flex-wrap">
+            <span class="badge badge-success badge-outline badge-sm">Zero setup</span>
+            <span class="badge badge-error badge-outline badge-sm">No Orb integration</span>
+            <span class="badge badge-error badge-outline badge-sm">Robotic voice</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Integration Architecture -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Integration Architecture (Recommended)</h2>
+      <p class="text-sm text-base-content/60">Using ElevenLabs TTS or Kokoro — both provide audio streams that can be piped to the Orb.</p>
+      <div class="bg-base-200 rounded-box p-4 overflow-x-auto">
+        <pre class="mermaid">
+flowchart TD
+    A["Mic Input"] --> B["Whisper STT"]
+    B --> C["Text Prompt"]
+    C --> D["Ollama LLM"]
+    D --> E["Text Chunks"]
+    E --> F["WebSocket"]
+    F --> G["Browser"]
+    G --> H["TTS Engine"]
+    H --> I["AudioContext"]
+    I --> J["Orb"]
+    I --> K["Speaker"]
+        </pre>
+      </div>
+    </section>
+
+    <!-- Implementation Steps -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Implementation Steps</h2>
+      <ul class="steps steps-vertical">
+        <li class="step step-primary">Add WebSocket endpoint to voice-command that streams Ollama text chunks</li>
+        <li class="step step-primary">Connect pitch-visuals to WebSocket, receive text chunks</li>
+        <li class="step step-primary">Send text chunks to TTS engine (ElevenLabs API or local Kokoro)</li>
+        <li class="step step-primary">Decode TTS audio response into AudioContext buffer</li>
+        <li class="step step-primary">Connect AudioContext → AnalyserNode → Orb getOutputVolume</li>
+        <li class="step">Add playback queue for smooth continuous speech</li>
+        <li class="step">Handle interruption (user speaks while Orb is talking)</li>
+      </ul>
+    </section>
+
+    <!-- Open Questions -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-semibold">Open Questions</h2>
+      <div class="space-y-2">
+        <div class="card card-border bg-base-200">
+          <div class="card-body py-3">
+            <p class="font-semibold text-sm">Where should TTS run?</p>
+            <p class="text-sm text-base-content/60">In the browser (fetch from TTS API directly) or in the .NET backend (stream audio bytes over WebSocket)?</p>
+          </div>
+        </div>
+        <div class="card card-border bg-base-200">
+          <div class="card-body py-3">
+            <p class="font-semibold text-sm">Do you want to keep this fully offline?</p>
+            <p class="text-sm text-base-content/60">If yes, Kokoro is the clear choice. If cloud is OK, ElevenLabs gives the best quality and natural Orb pairing.</p>
+          </div>
+        </div>
+        <div class="card card-border bg-base-200">
+          <div class="card-body py-3">
+            <p class="font-semibold text-sm">Should the .NET app host the browser UI?</p>
+            <p class="text-sm text-base-content/60">Could embed a WebView2 in the WinForms app, or keep them as separate processes with the browser opened independently.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+</body>
+</html>
