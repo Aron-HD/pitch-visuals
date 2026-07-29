@@ -16,9 +16,6 @@ html, body, #root {
 .app {
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   position: relative;
 }
 
@@ -27,13 +24,17 @@ html, body, #root {
 }
 
 .orb-container {
-  width: min(400px, 70vmin);
-  height: min(400px, 70vmin);
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(500px, 75vmin);
+  height: min(500px, 75vmin);
 }
 
 .app.presentation .orb-container {
-  width: 80vmin;
-  height: 80vmin;
+  width: 85vmin;
+  height: 85vmin;
 }
 
 .controls-bar {
