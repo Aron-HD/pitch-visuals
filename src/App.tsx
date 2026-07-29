@@ -1,6 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
 import { OrbPlayer } from "./components/OrbPlayer";
-import { Controls } from "./components/Controls";
 import { SceneOverlay } from "./components/SceneOverlay";
 import { Scene, scenes } from "./lib/analyser";
 import "./styles/globals.css";
@@ -21,12 +20,12 @@ export default function App() {
 
   return (
     <div className={`app${presentationMode ? " presentation" : ""}`}>
-      <OrbPlayer presentationMode={presentationMode} onSceneChange={onSceneChange} />
-      <SceneOverlay scene={scene} hidden={presentationMode} />
-      <Controls
+      <OrbPlayer
         presentationMode={presentationMode}
+        onSceneChange={onSceneChange}
         onTogglePresentation={() => setPresentationMode(true)}
       />
+      <SceneOverlay scene={scene} hidden={presentationMode} />
     </div>
   );
 }

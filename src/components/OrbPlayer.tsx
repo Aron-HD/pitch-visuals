@@ -6,9 +6,11 @@ import { getSceneAtTime, Scene, scenes } from "../lib/analyser";
 export function OrbPlayer({
   presentationMode,
   onSceneChange,
+  onTogglePresentation,
 }: {
   presentationMode: boolean;
   onSceneChange: (scene: Scene) => void;
+  onTogglePresentation: () => void;
 }) {
   const audioRef = useRef<HTMLAudioElement>(null);
   const [audioEl, setAudioEl] = useState<HTMLAudioElement | null>(null);
@@ -53,41 +55,29 @@ export function OrbPlayer({
   return (
     <>
       <audio ref={audioRef} src="/voiceover.mp3" preload="auto" />
-      <div className="orb-container">
-        <Orb
-          volumeMode="manual"
-          getInputVolume={getVolume}
-          getOutputVolume={getVolume}
-          agentState="talking"
-          colors={[scene.colours[0], scene.colours[1]]}
-        />
+      <div className="orb-wrapper">
+        <div className="orb-container">
+          <Orb
+            volumeMode="manual"
+            getInputVolume={getVolume}
+            getOutputVolume={getVolume}
+            agentState="talking"
+            colors={[scene.colours[0], scene.colours[1]]}
+          />
+        </div>
       </div>
       {!presentationMode && (
-        <Controls playing={playing} onPlay={play} onPause={pause} onRestart={restart} />
+        <div className="controls-bar">
+          {playing ? (
+            <button onClick={pause}>Pause</button>
+          ) : (
+            <button onClick={play}>Play</button>
+          )}
+          <button onClick={restart}>Restart</button>
+          <div className="separator" />
+          <button onClick={onTogglePresentation}>Present</button>
+        </div>
       )}
     </>
-  );
-}
-
-function Controls({
-  playing,
-  onPlay,
-  onPause,
-  onRestart,
-}: {
-  playing: boolean;
-  onPlay: () => void;
-  onPause: () => void;
-  onRestart: () => void;
-}) {
-  return (
-    <div className="controls">
-      {playing ? (
-        <button onClick={onPause}>Pause</button>
-      ) : (
-        <button onClick={onPlay}>Play</button>
-      )}
-      <button onClick={onRestart}>Restart</button>
-    </div>
   );
 }
